@@ -1,0 +1,99 @@
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.16
+    command:
+      - /usr/local/bin/etcd
+      - --name=lab14-etcd
+      - --data-dir=/etcd-data
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-cluster=lab14-etcd=http://etcd:2380
+      - --initial-cluster-state=new
+    volumes:
+      - etcd-data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [lab14]
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8222/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [lab14]
+
+  collector:
+    build:
+      context: .
+      dockerfile: src/go/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      etcd:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      - pipeline-data:/app/data
+    restart: unless-stopped
+    networks: [lab14]
+
+  analyzer-api:
+    build:
+      context: .
+      dockerfile: src/python/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      collector:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    volumes:
+      - pipeline-data:/app/data
+      - reports:/app/reports
+    restart: unless-stopped
+    networks: [lab14]
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: src/python/Dockerfile
+    command: ["streamlit", "run", "src/air_quality_pipeline/dashboard.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      collector:
+        condition: service_started
+    ports:
+      - "8501:8501"
+    volumes:
+      - pipeline-data:/app/data
+      - reports:/app/reports
+    restart: unless-stopped
+    networks: [lab14]
+
+networks:
+  lab14:
+    name: lab14-air-quality
+
+volumes:
+  etcd-data:
+  pipeline-data:
+  reports:
