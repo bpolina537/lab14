@@ -1,4 +1,4 @@
-.PHONY: test test-go test-python fmt lint build run docker-up docker-down
+.PHONY: test test-go test-python fmt lint build benchmark run docker-up docker-down
 
 test: test-go test-python
 
@@ -18,6 +18,9 @@ lint:
 
 build:
 	go build ./src/go/cmd/collector
+
+benchmark:
+	PYTHONPATH=src python -m air_quality_pipeline.benchmark --requests 200 --concurrency 20 --output-dir reports
 
 run:
 	go run ./src/go/cmd/collector

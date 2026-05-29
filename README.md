@@ -36,6 +36,7 @@ Python-часть валидирует агрегаты через Pydantic, о�
 - `src/go/cmd/collector` - точка входа Go-сборщика.
 - `src/go/pkg` - пакеты конфигурации, сбора, координации, агрегации, транспорта и HTTP-сервера.
 - `src/air_quality_pipeline` - Python-пакет аналитики, API, Arrow-клиента и dashboard.
+- `src/air_quality_pipeline/stream_processor.py` - NATS-потребитель и sliding-window обработка.
 - `src/rust/air_quality_validator` - Rust/PyO3-валидатор.
 - `tests/go` - Go-тесты ключевой бизнес-логики.
 - `tests/python` - Python-тесты схем, анализа и API.
@@ -50,6 +51,7 @@ go build ./src/go/cmd/collector
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
+export PYTHONPATH=src
 ```
 
 Docker-сборка:
@@ -77,13 +79,21 @@ docker compose up --build
 Запуск анализа JSONL -> Parquet -> DuckDB:
 
 ```bash
-python -m air_quality_pipeline.cli --jsonl data/air_quality_windows.jsonl --parquet data/air_quality_windows.parquet --charts
+PYTHONPATH=src python -m air_quality_pipeline.cli --jsonl data/air_quality_windows.jsonl --parquet data/air_quality_windows.parquet --charts
 ```
+
+Сравнение производительности Go и Python-сборщика:
+
+```bash
+PYTHONPATH=src python -m air_quality_pipeline.benchmark --requests 200 --concurrency 20 --output-dir reports
+```
+
+Команда создаёт `reports/benchmark_go_vs_python.json` и `reports/benchmark_go_vs_python.svg`.
 
 Запуск FastAPI без Docker:
 
 ```bash
-uvicorn air_quality_pipeline.api:app --host 0.0.0.0 --port 8000
+PYTHONPATH=src uvicorn air_quality_pipeline.api:app --host 0.0.0.0 --port 8000
 ```
 
 Запуск Streamlit-dashboard:
@@ -131,10 +141,10 @@ http://localhost:8501
 - распределенный Go-сборщик с координацией через etcd;
 - оконная tumbling-window агрегация в Go до передачи в Python;
 - передача агрегатов через Apache Arrow IPC endpoint;
-- Rust/PyO3-библиотека для валидации значений;
+- Rust/PyO3-библиотека для валидации значений, подключенная в Python validation layer;
 - Dockerfile для сервисов, Docker Compose и Kubernetes HPA;
-- Python asyncio/aiohttp-сборщик для сравнения производительности с Go;
-- потоковая передача через NATS;
+- Python asyncio/aiohttp-сборщик и benchmark `Go vs Python` с JSON/SVG-результатами;
+- потоковая передача через NATS и sliding-window обработка на стороне Python;
 - Streamlit dashboard с обновляемыми данными из Arrow endpoint.
 
 ## Тесты

@@ -19,5 +19,7 @@ data/*.jsonl
 data/*.parquet
 reports/*.html
 reports/*.png
+reports/*.svg
+reports/*.json
 .idea/
 .vscode/
